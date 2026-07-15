@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Confere NFs — demo</title>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --surface-1:      #fcfcfb;
+    --page-plane:     #f9f9f7;
+    --text-primary:   #0b0b0b;
+    --text-secondary: #52514e;
+    --muted:          #898781;
+    --gridline:       #e1e0d9;
+    --border:         rgba(11,11,11,0.10);
+    --good:           #0ca30c;
+    --critical:       #d03b3b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --surface-1:      #1a1a19;
+      --page-plane:     #0d0d0d;
+      --text-primary:   #ffffff;
+      --text-secondary: #c3c2b7;
+      --muted:          #898781;
+      --gridline:       #2c2c2a;
+      --border:         rgba(255,255,255,0.10);
+    }
+  }
+  :root[data-theme="dark"] .viz-root {
+    color-scheme: dark;
+    --surface-1:      #1a1a19;
+    --page-plane:     #0d0d0d;
+    --text-primary:   #ffffff;
+    --text-secondary: #c3c2b7;
+    --muted:          #898781;
+    --gridline:       #2c2c2a;
+    --border:         rgba(255,255,255,0.10);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--page-plane);
+    color: var(--text-primary);
+  }
+  .wrap {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 20px 16px 60px;
+  }
+  h1 {
+    font-size: 1.4rem;
+    margin: 0 0 4px;
+  }
+  .subtitle {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    margin: 0 0 20px;
+  }
+  .card {
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  .card h2 {
+    font-size: 0.95rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
+    margin: 0 0 12px;
+    font-weight: 600;
+  }
+
+  /* scanner */
+  #reader { width: 100%; border-radius: 8px; overflow: hidden; }
+  .scan-controls { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  button {
+    font: inherit;
+    font-weight: 600;
+    padding: 10px 16px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-1);
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+  button.primary { background: #2a78d6; color: #fff; border-color: transparent; }
+  button:disabled { opacity: 0.5; cursor: default; }
+
+  .scan-note {
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+
+  /* last result */
+  .result-empty { color: var(--muted); font-size: 0.9rem; }
+  .result {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .result-info div { margin-bottom: 4px; font-size: 0.9rem; }
+  .result-info .id { font-weight: 600; font-size: 1rem; }
+  .result-info .muted { color: var(--text-secondary); }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+  .badge.bate { background: color-mix(in srgb, var(--good) 15%, transparent); color: var(--good); }
+  .badge.diverge { background: color-mix(in srgb, var(--critical) 15%, transparent); color: var(--critical); }
+
+  /* KPI row */
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+  @media (min-width: 480px) {
+    .kpi-row { grid-template-columns: repeat(4, 1fr); }
+  }
+  .kpi { text-align: left; }
+  .kpi .label { font-size: 0.78rem; color: var(--text-secondary); margin-bottom: 4px; }
+  .kpi .value { font-size: 1.5rem; font-weight: 600; }
+  .kpi .value.good { color: var(--good); }
+  .kpi .value.critical { color: var(--critical); }
+
+  /* stacked bar */
+  .stack-bar-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    margin-bottom: 6px;
+  }
+  .stack-bar {
+    display: flex;
+    height: 24px;
+    border-radius: 4px;
+    overflow: hidden;
+    background: var(--gridline);
+  }
+  .stack-seg {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 600;
+    min-width: 0;
+    transition: width 0.3s ease;
+  }
+  .stack-seg.bate { background: var(--good); margin-right: 2px; }
+  .stack-seg.diverge { background: var(--critical); }
+  .legend {
+    display: flex;
+    gap: 16px;
+    margin-top: 10px;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .dot.good { background: var(--good); }
+  .dot.critical { background: var(--critical); }
+
+  /* history */
+  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--gridline); }
+  th { color: var(--muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; }
+  td.num { font-variant-numeric: tabular-nums; }
+  .status-text { font-weight: 600; }
+  .status-text.bate { color: var(--good); }
+  .status-text.diverge { color: var(--critical); }
+  .history-empty { color: var(--muted); font-size: 0.9rem; }
+
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--text-primary);
+    color: var(--page-plane);
+    padding: 10px 18px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <div class="wrap">
+    <h1>Confere NFs</h1>
+    <p class="subtitle">Demo — leitura de código de barras/QR + comparação automática. Dados 100% fictícios, tudo roda local no navegador.</p>
+
+    <div class="card">
+      <h2>Scanner</h2>
+      <div class="scan-controls">
+        <button id="startBtn" class="primary">Iniciar câmera</button>
+        <button id="stopBtn" disabled>Parar câmera</button>
+      </div>
+      <div id="reader"></div>
+      <p class="scan-note">Aponte para o QR code ou código de barras de uma das notas de teste.</p>
+    </div>
+
+    <div class="card">
+      <h2>Última leitura</h2>
+      <div id="lastResult" class="result-empty">Nenhuma nota lida ainda.</div>
+    </div>
+
+    <div class="card">
+      <h2>Painel</h2>
+      <div class="kpi-row">
+        <div class="kpi">
+          <div class="label">Notas conferidas</div>
+          <div class="value" id="kpiTotal">0</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Bateram</div>
+          <div class="value good" id="kpiBate">0</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Divergências</div>
+          <div class="value critical" id="kpiDiverge">0</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Valor em divergência</div>
+          <div class="value critical" id="kpiValor">R$ 0,00</div>
+        </div>
+      </div>
+
+      <div style="margin-top:20px;">
+        <div class="stack-bar-label">
+          <span>Bate vs. divergência</span>
+          <span id="stackTotalLabel">0 notas</span>
+        </div>
+        <div class="stack-bar" id="stackBar"></div>
+        <div class="legend">
+          <span><span class="dot good"></span>Bate</span>
+          <span><span class="dot critical"></span>Divergência</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Histórico da sessão</h2>
+      <div id="history" class="history-empty">Nada escaneado ainda.</div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+// ---- Dados fictícios de teste (nada real da ArcelorMittal) ----
+// "notasRecebidas" simula o que foi lido/extraído da nota fiscal física.
+// "pedidosEsperados" simula o que está no sistema/pedido de compra.
+const notasRecebidas = {
+  NF1001: { fornecedor: "Aço Sul Ltda",             valor: 15230.50 },
+  NF1002: { fornecedor: "Metalúrgica Vitória",      valor: 8850.00 },
+  NF1003: { fornecedor: "Ferro & Cia",              valor: 4200.00 },
+  NF1004: { fornecedor: "Aço Sul Ltda",             valor: 13750.00 },
+  NF1005: { fornecedor: "Insumos Industriais BH",   valor: 6300.00 },
+  NF1006: { fornecedor: "Metalúrgica Vitória",      valor: 9999.00 },
+};
+const pedidosEsperados = {
+  NF1001: { fornecedor: "Aço Sul Ltda",             valor: 15230.50 },
+  NF1002: { fornecedor: "Metalúrgica Vitória",      valor: 8900.00 },
+  NF1003: { fornecedor: "Ferro & Cia",              valor: 4200.00 },
+  NF1004: { fornecedor: "Aço Sul Ltda",             valor: 12750.00 },
+  NF1005: { fornecedor: "Insumos Industriais BH",   valor: 6300.00 },
+  NF1006: { fornecedor: "Metalúrgica Vitória",      valor: 9999.00 },
+};
+
+const history = [];
+let lastScannedId = null;
+let lastScannedAt = 0;
+
+const fmtMoney = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+function showToast(msg) {
+  const toast = document.getElementById("toast");
+  toast.textContent = msg;
+  toast.classList.add("show");
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => toast.classList.remove("show"), 2200);
+}
+
+function processScan(rawText) {
+  const id = (rawText || "").trim().toUpperCase();
+  const nota = notasRecebidas[id];
+  const pedido = pedidosEsperados[id];
+
+  if (!nota || !pedido) {
+    showToast(`Código "${id}" não faz parte das notas de teste.`);
+    return;
+  }
+
+  const now = Date.now();
+  if (id === lastScannedId && now - lastScannedAt < 3000) return;
+  lastScannedId = id;
+  lastScannedAt = now;
+
+  const diff = Math.round((nota.valor - pedido.valor) * 100) / 100;
+  const status = Math.abs(diff) < 0.01 ? "bate" : "diverge";
+
+  const entry = { id, fornecedor: nota.fornecedor, valorNota: nota.valor, valorEsperado: pedido.valor, diff, status, hora: new Date() };
+  history.unshift(entry);
+  renderLastResult(entry);
+  renderDashboard();
+  renderHistory();
+  showToast(status === "bate" ? `${id}: bate certinho ✅` : `${id}: divergência encontrada ⚠️`);
+}
+
+function renderLastResult(entry) {
+  const el = document.getElementById("lastResult");
+  el.classList.remove("result-empty");
+  el.innerHTML = `
+    <div class="result">
+      <div class="result-info">
+        <div class="id">${entry.id} — ${entry.fornecedor}</div>
+        <div>Valor na nota: <strong>${fmtMoney(entry.valorNota)}</strong></div>
+        <div class="muted">Esperado no sistema: ${fmtMoney(entry.valorEsperado)}</div>
+        ${entry.status === "diverge" ? `<div class="muted">Diferença: ${fmtMoney(entry.diff)}</div>` : ""}
+      </div>
+      <span class="badge ${entry.status}">${entry.status === "bate" ? "✅ Bate" : "⚠️ Divergência"}</span>
+    </div>
+  `;
+}
+
+function renderDashboard() {
+  const total = history.length;
+  const bateCount = history.filter(h => h.status === "bate").length;
+  const divergeCount = total - bateCount;
+  const valorDivergente = history.filter(h => h.status === "diverge").reduce((s, h) => s + Math.abs(h.diff), 0);
+
+  document.getElementById("kpiTotal").textContent = total;
+  document.getElementById("kpiBate").textContent = bateCount;
+  document.getElementById("kpiDiverge").textContent = divergeCount;
+  document.getElementById("kpiValor").textContent = fmtMoney(valorDivergente);
+  document.getElementById("stackTotalLabel").textContent = `${total} nota${total === 1 ? "" : "s"}`;
+
+  const stackBar = document.getElementById("stackBar");
+  stackBar.innerHTML = "";
+  if (total === 0) return;
+  const batePct = (bateCount / total) * 100;
+  const divergePct = (divergeCount / total) * 100;
+  if (bateCount > 0) {
+    const seg = document.createElement("div");
+    seg.className = "stack-seg bate";
+    seg.style.width = batePct + "%";
+    seg.title = `Bate: ${bateCount}`;
+    seg.textContent = batePct > 12 ? bateCount : "";
+    stackBar.appendChild(seg);
+  }
+  if (divergeCount > 0) {
+    const seg = document.createElement("div");
+    seg.className = "stack-seg diverge";
+    seg.style.width = divergePct + "%";
+    seg.title = `Divergência: ${divergeCount}`;
+    seg.textContent = divergePct > 12 ? divergeCount : "";
+    stackBar.appendChild(seg);
+  }
+}
+
+function renderHistory() {
+  const el = document.getElementById("history");
+  if (history.length === 0) {
+    el.className = "history-empty";
+    el.textContent = "Nada escaneado ainda.";
+    return;
+  }
+  el.className = "";
+  const rows = history.map(h => `
+    <tr>
+      <td>${h.hora.toLocaleTimeString("pt-BR")}</td>
+      <td>${h.id}</td>
+      <td>${h.fornecedor}</td>
+      <td class="num">${fmtMoney(h.valorNota)}</td>
+      <td class="status-text ${h.status}">${h.status === "bate" ? "Bate" : "Diverge"}</td>
+    </tr>
+  `).join("");
+  el.innerHTML = `
+    <table>
+      <thead><tr><th>Hora</th><th>Nota</th><th>Fornecedor</th><th>Valor</th><th>Status</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  `;
+}
+
+// ---- Câmera ----
+const html5QrCode = new Html5Qrcode("reader", {
+  formatsToSupport: [
+    Html5QrcodeSupportedFormats.QR_CODE,
+    Html5QrcodeSupportedFormats.CODE_128,
+    Html5QrcodeSupportedFormats.CODE_39,
+    Html5QrcodeSupportedFormats.EAN_13,
+    Html5QrcodeSupportedFormats.EAN_8,
+    Html5QrcodeSupportedFormats.UPC_A,
+    Html5QrcodeSupportedFormats.UPC_E,
+  ],
+  verbose: false,
+});
+
+const startBtn = document.getElementById("startBtn");
+const stopBtn = document.getElementById("stopBtn");
+
+startBtn.addEventListener("click", async () => {
+  startBtn.disabled = true;
+  try {
+    await html5QrCode.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 250, height: 250 } },
+      (decodedText) => processScan(decodedText),
+      () => {}
+    );
+    stopBtn.disabled = false;
+  } catch (err) {
+    showToast("Não consegui acessar a câmera: " + err);
+    startBtn.disabled = false;
+  }
+});
+
+stopBtn.addEventListener("click", async () => {
+  try {
+    await html5QrCode.stop();
+    html5QrCode.clear();
+  } catch (e) {}
+  stopBtn.disabled = true;
+  startBtn.disabled = false;
+});
+</script>
+</body>
+</html>

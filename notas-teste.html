@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Confere NFs — notas de teste (imprimir)</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: #f9f9f7;
+    color: #0b0b0b;
+    padding: 20px;
+  }
+  .intro {
+    max-width: 700px;
+    margin: 0 auto 24px;
+  }
+  .intro h1 { font-size: 1.3rem; margin-bottom: 4px; }
+  .intro p { color: #52514e; font-size: 0.9rem; }
+  .intro .warn {
+    background: #fff3cd;
+    border: 1px solid #eda100;
+    color: #6b4e00;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    margin-top: 10px;
+  }
+  .btn-print {
+    display: inline-block;
+    margin-top: 12px;
+    padding: 10px 18px;
+    background: #2a78d6;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 0.9rem;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px;
+    max-width: 900px;
+    margin: 0 auto;
+  }
+  .nota {
+    background: #fff;
+    border: 1px solid #c3c2b7;
+    border-radius: 10px;
+    padding: 16px;
+    page-break-inside: avoid;
+  }
+  .nota .fake-tag {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #d03b3b;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  .nota .id { font-size: 1.1rem; font-weight: 700; margin-bottom: 2px; }
+  .nota .fornecedor { color: #52514e; font-size: 0.9rem; margin-bottom: 2px; }
+  .nota .valor { font-size: 0.95rem; font-weight: 600; margin-bottom: 12px; }
+  .codes {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .qr-box { width: 110px; height: 110px; }
+  .barcode-box svg { max-width: 100%; }
+
+  @media print {
+    .intro .btn-print, .intro p, .no-print { display: none; }
+    body { padding: 0; background: #fff; }
+    .grid { gap: 10px; }
+  }
+</style>
+</head>
+<body>
+  <div class="intro">
+    <h1>Notas fiscais de teste — Confere NFs</h1>
+    <p>Códigos fictícios só pra testar a leitura por câmera. Imprima esta página e aponte o app pra cada QR code ou código de barras.</p>
+    <div class="warn">⚠️ Isto não é uma nota fiscal real — são dados inventados só pra teste do scanner.</div>
+    <br>
+    <button class="btn-print" onclick="window.print()">Imprimir</button>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
+<script>
+  const notas = [
+    { id: "NF1001", fornecedor: "Aço Sul Ltda",           valor: 15230.50 },
+    { id: "NF1002", fornecedor: "Metalúrgica Vitória",    valor: 8850.00 },
+    { id: "NF1003", fornecedor: "Ferro & Cia",            valor: 4200.00 },
+    { id: "NF1004", fornecedor: "Aço Sul Ltda",           valor: 13750.00 },
+    { id: "NF1005", fornecedor: "Insumos Industriais BH", valor: 6300.00 },
+    { id: "NF1006", fornecedor: "Metalúrgica Vitória",    valor: 9999.00 },
+  ];
+
+  const fmtMoney = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+  const grid = document.getElementById("grid");
+  notas.forEach((n) => {
+    const card = document.createElement("div");
+    card.className = "nota";
+    card.innerHTML = `
+      <div class="fake-tag">Nota fictícia de teste</div>
+      <div class="id">${n.id}</div>
+      <div class="fornecedor">${n.fornecedor}</div>
+      <div class="valor">${fmtMoney(n.valor)}</div>
+      <div class="codes">
+        <div class="qr-box" id="qr-${n.id}"></div>
+        <div class="barcode-box"><svg id="bc-${n.id}"></svg></div>
+      </div>
+    `;
+    grid.appendChild(card);
+
+    new QRCode(document.getElementById(`qr-${n.id}`), {
+      text: n.id,
+      width: 110,
+      height: 110,
+      correctLevel: QRCode.CorrectLevel.M,
+    });
+
+    JsBarcode(`#bc-${n.id}`, n.id, {
+      format: "CODE128",
+      width: 2,
+      height: 60,
+      displayValue: true,
+      fontSize: 14,
+      margin: 4,
+    });
+  });
+</script>
+</body>
+</html>
