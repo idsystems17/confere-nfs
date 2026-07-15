@@ -121,6 +121,7 @@
   }
   .badge.bate { background: color-mix(in srgb, var(--good) 15%, transparent); color: var(--good); }
   .badge.diverge { background: color-mix(in srgb, var(--critical) 15%, transparent); color: var(--critical); }
+  .badge.generic { background: var(--gridline); color: var(--text-secondary); }
 
   /* KPI row */
   .kpi-row {
@@ -303,25 +304,33 @@ function showToast(msg) {
   showToast._t = setTimeout(() => toast.classList.remove("show"), 2200);
 }
 
-function processScan(rawText) {
-  const id = (rawText || "").trim().toUpperCase();
+function processScan(rawText, decodedResult) {
+  const raw = (rawText || "").trim();
+  const id = raw.toUpperCase();
+
+  const now = Date.now();
+  if (raw === lastScannedId && now - lastScannedAt < 3000) return;
+  lastScannedId = raw;
+  lastScannedAt = now;
+
   const nota = notasRecebidas[id];
   const pedido = pedidosEsperados[id];
 
   if (!nota || !pedido) {
-    showToast(`Código "${id}" não faz parte das notas de teste.`);
+    // Modo "brinquedo": qualquer QR/código de barras fora das notas de teste
+    // só é exibido como leitura crua, sem entrar na comparação/dashboard.
+    const formatName = decodedResult && decodedResult.result && decodedResult.result.format
+      ? decodedResult.result.format.formatName
+      : "desconhecido";
+    renderLastResult({ type: "generic", content: raw, format: formatName });
+    showToast(`Lido (fora das notas de teste) — formato: ${formatName}`);
     return;
   }
-
-  const now = Date.now();
-  if (id === lastScannedId && now - lastScannedAt < 3000) return;
-  lastScannedId = id;
-  lastScannedAt = now;
 
   const diff = Math.round((nota.valor - pedido.valor) * 100) / 100;
   const status = Math.abs(diff) < 0.01 ? "bate" : "diverge";
 
-  const entry = { id, fornecedor: nota.fornecedor, valorNota: nota.valor, valorEsperado: pedido.valor, diff, status, hora: new Date() };
+  const entry = { type: "nf", id, fornecedor: nota.fornecedor, valorNota: nota.valor, valorEsperado: pedido.valor, diff, status, hora: new Date() };
   history.unshift(entry);
   renderLastResult(entry);
   renderDashboard();
@@ -332,6 +341,21 @@ function processScan(rawText) {
 function renderLastResult(entry) {
   const el = document.getElementById("lastResult");
   el.classList.remove("result-empty");
+
+  if (entry.type === "generic") {
+    el.innerHTML = `
+      <div class="result">
+        <div class="result-info">
+          <div class="id">Código lido</div>
+          <div class="muted">Formato: ${entry.format}</div>
+          <div style="word-break: break-all;">${entry.content}</div>
+        </div>
+        <span class="badge generic">🔎 Fora do teste</span>
+      </div>
+    `;
+    return;
+  }
+
   el.innerHTML = `
     <div class="result">
       <div class="result-info">
@@ -428,7 +452,7 @@ startBtn.addEventListener("click", async () => {
     await html5QrCode.start(
       { facingMode: "environment" },
       { fps: 10, qrbox: { width: 250, height: 250 } },
-      (decodedText) => processScan(decodedText),
+      (decodedText, decodedResult) => processScan(decodedText, decodedResult),
       () => {}
     );
     stopBtn.disabled = false;
