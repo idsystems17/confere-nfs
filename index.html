@@ -217,7 +217,7 @@
         <button id="stopBtn" disabled>Parar câmera</button>
       </div>
       <div id="reader"></div>
-      <p class="scan-note">Aponte para o QR code ou código de barras de uma das notas de teste.</p>
+      <p class="scan-note" id="scanStatus">Aponte para o QR code ou código de barras de uma das notas de teste.</p>
     </div>
 
     <div class="card">
@@ -291,8 +291,8 @@ const pedidosEsperados = {
 };
 
 const history = [];
-let lastScannedId = null;
-let lastScannedAt = 0;
+let scanLocked = false;
+const SCAN_COOLDOWN_MS = 1300;
 
 const fmtMoney = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -305,14 +305,11 @@ function showToast(msg) {
 }
 
 function processScan(rawText, decodedResult) {
+  if (scanLocked) return; // evita reagir a vários frames do mesmo código parado na frente da câmera
+  scanLocked = true;
+
   const raw = (rawText || "").trim();
   const id = raw.toUpperCase();
-
-  const now = Date.now();
-  if (raw === lastScannedId && now - lastScannedAt < 3000) return;
-  lastScannedId = raw;
-  lastScannedAt = now;
-
   const nota = notasRecebidas[id];
   const pedido = pedidosEsperados[id];
 
@@ -324,18 +321,30 @@ function processScan(rawText, decodedResult) {
       : "desconhecido";
     renderLastResult({ type: "generic", content: raw, format: formatName });
     showToast(`Lido (fora das notas de teste) — formato: ${formatName}`);
-    return;
+  } else {
+    const diff = Math.round((nota.valor - pedido.valor) * 100) / 100;
+    const status = Math.abs(diff) < 0.01 ? "bate" : "diverge";
+
+    const entry = { type: "nf", id, fornecedor: nota.fornecedor, valorNota: nota.valor, valorEsperado: pedido.valor, diff, status, hora: new Date() };
+    history.unshift(entry);
+    renderLastResult(entry);
+    renderDashboard();
+    renderHistory();
+    showToast(status === "bate" ? `${id}: bate certinho ✅` : `${id}: divergência encontrada ⚠️`);
   }
 
-  const diff = Math.round((nota.valor - pedido.valor) * 100) / 100;
-  const status = Math.abs(diff) < 0.01 ? "bate" : "diverge";
+  pauseThenResume();
+}
 
-  const entry = { type: "nf", id, fornecedor: nota.fornecedor, valorNota: nota.valor, valorEsperado: pedido.valor, diff, status, hora: new Date() };
-  history.unshift(entry);
-  renderLastResult(entry);
-  renderDashboard();
-  renderHistory();
-  showToast(status === "bate" ? `${id}: bate certinho ✅` : `${id}: divergência encontrada ⚠️`);
+function pauseThenResume() {
+  const statusEl = document.getElementById("scanStatus");
+  try { html5QrCode.pause(true); } catch (e) {}
+  if (statusEl) statusEl.textContent = "✅ Capturado! Retomando a leitura...";
+  setTimeout(() => {
+    scanLocked = false;
+    try { html5QrCode.resume(); } catch (e) {}
+    if (statusEl) statusEl.textContent = "Escaneando — aponte para o próximo código.";
+  }, SCAN_COOLDOWN_MS);
 }
 
 function renderLastResult(entry) {
@@ -448,14 +457,16 @@ const stopBtn = document.getElementById("stopBtn");
 
 startBtn.addEventListener("click", async () => {
   startBtn.disabled = true;
+  scanLocked = false;
   try {
     await html5QrCode.start(
       { facingMode: "environment" },
-      { fps: 10, qrbox: { width: 250, height: 250 } },
+      { fps: 10, qrbox: { width: 280, height: 180 } },
       (decodedText, decodedResult) => processScan(decodedText, decodedResult),
       () => {}
     );
     stopBtn.disabled = false;
+    document.getElementById("scanStatus").textContent = "Escaneando — aponte para o próximo código.";
   } catch (err) {
     showToast("Não consegui acessar a câmera: " + err);
     startBtn.disabled = false;
@@ -467,8 +478,10 @@ stopBtn.addEventListener("click", async () => {
     await html5QrCode.stop();
     html5QrCode.clear();
   } catch (e) {}
+  scanLocked = false;
   stopBtn.disabled = true;
   startBtn.disabled = false;
+  document.getElementById("scanStatus").textContent = "Aponte para o QR code ou código de barras de uma das notas de teste.";
 });
 </script>
 </body>
